@@ -1,12 +1,12 @@
 from main import workflow
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import smtplib
-from email.mime.text import MIMEText
 from dotenv import load_dotenv
 import os
-
+from sendgrid import SendGridAPIClient
+from sendgrid.helpers.mail import Mail
 load_dotenv()
+
 
 app = Flask(__name__)
 CORS(app)  # allow frontend to call API
@@ -31,18 +31,21 @@ def send_email():
         return jsonify({"error": "Missing recipient or summary"}), 400
 
     try:
-        sender_email = os.getenv("EMAIL")
-        sender_pass = os.getenv("EMAIL_PASS")  # app password for Gmail
-        msg = MIMEText("\n".join(summary))
-        msg["Subject"] = "Meeting Notes Summary"
-        msg["From"] = sender_email
-        msg["To"] = recipient
+        message = Mail(
+            from_email=os.getenv("EMAIL"),
+            to_emails=recipient,
+            subject="Meeting Notes Summary",
+            plain_text_content="\n".join(summary)
+        )
 
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(sender_email, sender_pass)
-            server.send_message(msg)
+        sg = SendGridAPIClient(os.getenv("SENDGRID_API_KEY"))
+        response = sg.send(message)
 
-        return jsonify({"success": True, "message": "Email sent!"})
+        if response.status_code in [200, 202]:
+            print("Yes")
+            return jsonify({"success": True, "message": "Email sent successfully!"})
+        else:
+            return jsonify({"error": f"SendGrid failed with status {response.status_code}"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
